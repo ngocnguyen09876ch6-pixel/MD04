@@ -1,0 +1,9 @@
+# Loi du an (chay offline, khong can GPU / API key)
+# Giu file nay chi co ky tu ASCII: pip tren Windows doc theo cp1252 va loi voi tieng Viet co dau.
+pandas>=2.0
+pyyaml>=6.0
+pytest>=7.4
+# Tuy chon:
+#   pyspark>=3.5      -> Buoi 2 (PySpark), can Java 17
+#   apache-airflow    -> Buoi 2 (DAG), nen chay bang Docker/Astro CLI
+#   ruff              -> lint trong CI (Buoi 8)

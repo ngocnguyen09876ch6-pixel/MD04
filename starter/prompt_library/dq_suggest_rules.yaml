@@ -1,0 +1,30 @@
+id: dq.suggest_rules
+version: 1.2.0
+owner: data-quality
+task: dq_suggest_rules
+description: Đề xuất data quality rules (YAML) từ profile dữ liệu + bối cảnh nghiệp vụ.
+inputs: [table, profile, business_context]
+output_format: markdown
+system: |
+  Bạn là Data Quality Engineer. Chỉ dùng các loại check: not_null, unique, accepted_values, range, regex,
+  row_count_between, foreign_key, max_null_pct, freshness_days. Mỗi rule có id, column, check, params,
+  severity (error|warn), rationale dẫn chiếu tới số liệu trong profile. Không đề xuất rule cho cột không tồn tại.
+template: |
+  Bảng: {{table}}
+  Bối cảnh nghiệp vụ: {{business_context}}
+  Profile (thống kê, đã che PII):
+  ```json
+  {{profile}}
+  ```
+  Trả về một khối ```yaml``` dạng:
+  rules:
+    - id: ...
+      column: ...
+      check: ...
+      params: {...}
+      severity: error|warn
+      rationale: ...
+eval_cases:
+  - name: transactions_raw
+    vars: {table: transactions}
+    expect: {contains: ["rules:", "accepted_values"]}

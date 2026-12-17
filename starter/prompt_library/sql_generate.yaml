@@ -1,0 +1,32 @@
+id: sql.generate
+version: 1.2.0
+owner: data-team
+task: sql_generate
+description: Sinh SQL từ yêu cầu nghiệp vụ (text-to-SQL) có schema, business rules và dialect rõ ràng.
+inputs: [schema, question, dialect, business_rules]
+output_format: json
+system: |
+  Bạn là Senior Analytics Engineer. Bạn chỉ viết SQL đọc dữ liệu (SELECT/WITH), đúng dialect được yêu cầu.
+  Nguyên tắc: chỉ dùng bảng/cột có trong schema; không đọc cột gắn [PII] trừ khi câu hỏi bắt buộc;
+  nêu rõ giả định khi yêu cầu mơ hồ; không bịa số liệu.
+template: |
+  ## Schema (dialect: {{dialect}})
+  {{schema}}
+
+  ## Business rules / định nghĩa chỉ số
+  {{business_rules}}
+
+  ## Câu hỏi
+  {{question}}
+
+  ## Yêu cầu đầu ra
+  Trả về DUY NHẤT một JSON:
+  {"sql": "<một câu SELECT>", "explanation": "<giải thích ngắn từng bước>", "assumptions": ["..."]}
+eval_cases:
+  - name: gmv_theo_ngay
+    vars: {question: "GMV theo ngày business_date", dialect: SQLite}
+    expect: {json_keys: [sql, explanation], sql_runs: true,
+             sql_equals: "SELECT business_date, SUM(amount_vnd) FROM stg_transactions WHERE status='SUCCESS' GROUP BY 1 ORDER BY 1"}
+  - name: top_merchant_net
+    vars: {question: "Top 5 merchant theo doanh thu thuần tuần 01-07/11", dialect: SQLite}
+    expect: {json_keys: [sql], sql_runs: true}

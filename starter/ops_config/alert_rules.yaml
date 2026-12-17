@@ -1,0 +1,50 @@
+# Alert rules cho pipeline FinRecon (Buổi 6). Mỗi alert cần: tên, metric, điều kiện,
+# mức độ, thông điệp dễ hiểu và LINK RUNBOOK -> người trực biết phải làm gì.
+alerts:
+  - name: pipeline_failed
+    metric: status
+    type: equals
+    value: FAILED
+    severity: critical
+    message: Pipeline đối soát thất bại — dashboard và báo cáo Tài chính đang dùng dữ liệu cũ
+    runbook: RUNBOOK.md#pipeline-failed
+  - name: dq_score_low
+    metric: dq_score
+    type: threshold
+    op: "<"
+    value: 95
+    severity: high
+    message: Điểm chất lượng dữ liệu dưới 95%
+    runbook: RUNBOOK.md#dq-score-low
+  - name: quarantine_spike
+    metric: quarantined_rows
+    type: threshold
+    op: ">"
+    value: 50
+    severity: high
+    message: Số giao dịch bị cách ly tăng đột biến — nghi lỗi định dạng từ hệ thống nguồn
+    runbook: RUNBOOK.md#quarantine-spike
+  - name: missing_in_bank_spike
+    metric: reconciliation.MISSING_IN_BANK
+    type: threshold
+    op: ">"
+    value: 30
+    severity: high
+    message: Nhiều giao dịch chưa có trong file ngân hàng — nghi file settlement về trễ/thiếu
+    runbook: RUNBOOK.md#missing-in-bank
+  - name: volume_anomaly
+    metric: tables.stg_transactions
+    type: zscore
+    window: 7
+    max_abs_z: 3
+    severity: medium
+    message: Số giao dịch sạch bất thường so với các lần chạy trước
+    runbook: RUNBOOK.md#volume-anomaly
+  - name: slow_run
+    metric: duration_s
+    type: threshold
+    op: ">"
+    value: 60
+    severity: low
+    message: Pipeline chạy lâu hơn 60 giây
+    runbook: RUNBOOK.md#slow-run

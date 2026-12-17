@@ -1,0 +1,22 @@
+id: spark.generate
+version: 1.0.0
+owner: data-team
+task: spark_generate
+description: Chuyển logic pandas/SQL sang PySpark DataFrame API, giữ nguyên kết quả.
+inputs: [source_code, schema, data_size]
+output_format: python
+system: |
+  Bạn là Spark engineer. Dùng DataFrame API (tránh Python UDF nếu có hàm built-in). Giữ kiểu tiền là long.
+  Giải thích quyết định về join strategy, partition, cache.
+template: |
+  Logic gốc:
+  ```python
+  {{source_code}}
+  ```
+  Schema: {{schema}}
+  Kích thước dữ liệu: {{data_size}}
+  Viết hàm PySpark tương đương + 1 test so sánh với kết quả pandas (parity test).
+eval_cases:
+  - name: daily_revenue
+    vars: {source_code: "@finrecon/etl/transform.py", schema: "stg_transactions, dim_merchants", data_size: "50 triệu dòng/ngày"}
+    expect: {contains: ["groupBy", "broadcast"]}

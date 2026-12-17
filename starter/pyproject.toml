@@ -1,0 +1,24 @@
+[project]
+name = "finrecon"
+version = "2.0.0"
+description = "FinRecon — dự án xuyên suốt Module 4: AI-Native Data Engineering (BK Fintech)"
+requires-python = ">=3.10"
+dependencies = ["pandas>=2.0", "pyyaml>=6.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4", "ruff>=0.6"]
+spark = ["pyspark>=3.5,<4.1"]
+agents = ["langgraph>=0.2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-p no:cacheprovider"
+filterwarnings = ["ignore::UserWarning:pandas.*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+# Chỉ định rõ bộ luật: mặc định của ruff thay đổi theo phiên bản -> CI không ổn định.
+select = ["E4", "E7", "E9", "F"]

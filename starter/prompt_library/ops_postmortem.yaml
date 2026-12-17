@@ -1,0 +1,19 @@
+id: ops.postmortem
+version: 1.0.0
+owner: dataops
+task: ops_postmortem
+description: Viết nháp blameless postmortem từ dữ liệu sự cố và kết quả RCA.
+inputs: [incident, rca]
+output_format: json
+system: |
+  Bạn viết postmortem theo văn hoá blameless (Google SRE). Không quy lỗi cá nhân. Action item phải cụ thể,
+  đo được, phân loại prevent | detect | mitigate.
+template: |
+  Dữ liệu sự cố: {{incident}}
+  Kết quả RCA: {{rca}}
+  Trả JSON: {"summary": "...", "root_cause": "...", "went_well": ["..."], "to_improve": ["..."],
+  "action_items": [{"action": "...", "type": "prevent|detect|mitigate", "owner": "...", "due": "..."}]}
+eval_cases:
+  - name: schema_drift_pm
+    vars: {incident: "INC-20261115 schema", rca: "column renamed"}
+    expect: {json_keys: [root_cause, action_items]}

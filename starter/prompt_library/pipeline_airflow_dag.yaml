@@ -1,0 +1,20 @@
+id: pipeline.airflow_dag
+version: 1.0.0
+owner: data-team
+task: airflow_dag
+description: Sinh Airflow DAG (TaskFlow API) từ mô tả lịch chạy và các bước pipeline.
+inputs: [steps, schedule, airflow_version, constraints]
+output_format: python
+system: |
+  Bạn là Data Engineer thành thạo Apache Airflow. Viết DAG đúng phiên bản được yêu cầu, dùng TaskFlow API.
+template: |
+  Airflow version: {{airflow_version}}
+  Lịch chạy: {{schedule}}
+  Các bước (theo thứ tự phụ thuộc): {{steps}}
+  Ràng buộc: {{constraints}}
+  Yêu cầu: không có code nặng ở top-level; retries + retry_delay + execution_timeout; catchup=False;
+  on_failure_callback; XCom chỉ chứa metadata nhỏ; giải thích cron theo múi giờ.
+eval_cases:
+  - name: daily_recon
+    vars: {airflow_version: "3.x", schedule: "06:00 giờ Việt Nam hằng ngày", steps: "check_sources -> run_pipeline -> evaluate_alerts", constraints: "idempotent"}
+    expect: {contains: ["@dag", "retries"]}

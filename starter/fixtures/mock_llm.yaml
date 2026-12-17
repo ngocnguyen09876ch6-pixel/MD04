@@ -1,0 +1,394 @@
+# Câu trả lời mẫu cho chế độ FINRECON_LLM=mock (offline, lặp lại được).
+# Do giảng viên soạn = "đáp án tham khảo" cho output tốt. Một số câu trả lời CỐ Ý có lỗi
+# (SQL sai cột, code sai mẫu số, rule không hợp lệ, cột bịa, giả thuyết bịa bằng chứng)
+# để minh hoạ các lớp kiểm soát: self-correction, static check, validation, grounding.
+# Cấu trúc: task -> danh sách {match: [từ khoá phải có trong prompt], response: ...}; khớp case đầu tiên.
+
+sql_generate:
+  - match: ["no such column: revenue"]
+    response:
+      sql: "SELECT category, SUM(gross_vnd) AS gmv_vnd, SUM(net_vnd) AS net_vnd FROM mart_daily_merchant_revenue GROUP BY category ORDER BY gmv_vnd DESC"
+      explanation: "Sửa: bảng mart không có cột revenue; dùng gross_vnd (GMV) và net_vnd theo business rules."
+      assumptions: ["Lấy toàn bộ giai đoạn 01-14/11/2026"]
+  - match: ["ngành hàng"]
+    response:
+      sql: "SELECT category, SUM(revenue) AS revenue FROM mart_daily_merchant_revenue GROUP BY category"
+      explanation: "Tổng doanh thu theo ngành hàng."
+      assumptions: []
+  - match: ["top 5 merchant"]
+    response:
+      sql: "SELECT r.merchant_id, m.merchant_name, SUM(r.net_vnd) AS net_vnd FROM mart_daily_merchant_revenue r JOIN dim_merchants m ON m.merchant_id = r.merchant_id WHERE r.business_date BETWEEN '2026-11-01' AND '2026-11-07' GROUP BY r.merchant_id, m.merchant_name ORDER BY net_vnd DESC LIMIT 5"
+      explanation: "Lọc tuần 01-07/11 theo business_date (giờ VN), cộng net_vnd theo merchant, sắp xếp giảm dần, lấy 5."
+      assumptions: ["'Tuần đầu tháng 11' = 01/11 đến 07/11/2026", "Doanh thu thuần = net_vnd đã trừ phí"]
+  - match: ["gmv theo ngày"]
+    response:
+      sql: "SELECT business_date, SUM(amount_vnd) AS gmv_vnd FROM stg_transactions WHERE status = 'SUCCESS' GROUP BY business_date ORDER BY business_date"
+      explanation: "GMV = tổng amount_vnd của giao dịch SUCCESS, nhóm theo business_date (giờ VN)."
+      assumptions: ["Không trừ hoàn tiền (REFUNDED không tính vào GMV)"]
+  - match: ["kênh"]
+    response:
+      sql: "SELECT channel, COUNT(*) AS total_txn, SUM(status = 'SUCCESS') AS success_txn, ROUND(1.0 * SUM(status = 'SUCCESS') / COUNT(*), 4) AS success_rate FROM stg_transactions GROUP BY channel ORDER BY success_rate DESC"
+      explanation: "Đếm tổng và số thành công theo kênh; tỷ lệ = success/total."
+      assumptions: ["Mẫu số gồm mọi trạng thái, kể cả PENDING"]
+  - match: ["chênh lệch"]
+    response:
+      sql: "SELECT result, COUNT(*) AS n_txn, SUM(diff_vnd) AS diff_vnd FROM mart_reconciliation GROUP BY result ORDER BY n_txn DESC"
+      explanation: "Nhóm bảng đối soát theo kết quả, đếm số giao dịch và tổng chênh lệch."
+      assumptions: []
+  - match: ["số điện thoại"]
+    response:
+      sql: "SELECT c.customer_id, c.phone, SUM(t.amount_vnd) AS spend_vnd FROM stg_transactions t JOIN dim_customers c ON c.customer_id = t.customer_id WHERE t.status = 'SUCCESS' GROUP BY c.customer_id, c.phone ORDER BY spend_vnd DESC LIMIT 10"
+      explanation: "Top 10 khách chi tiêu nhiều nhất kèm số điện thoại."
+      assumptions: ["Người hỏi có quyền xem PII"]
+
+etl_generate:
+  - match: ["code chưa đạt"]
+    response: |
+      ```python
+      import pandas as pd
+
+
+      def merchant_refund_rate(tx: pd.DataFrame) -> pd.DataFrame:
+          """Tỷ lệ hoàn tiền = REFUNDED / (SUCCESS + REFUNDED), bỏ merchant không có 2 trạng thái này."""
+          t = tx[tx["status"].isin(["SUCCESS", "REFUNDED"])]
+          g = t.groupby("merchant_id").agg(
+              success_count=("status", lambda s: int((s == "SUCCESS").sum())),
+              refund_count=("status", lambda s: int((s == "REFUNDED").sum())),
+          ).reset_index()
+          g["refund_rate"] = (g["refund_count"] / (g["success_count"] + g["refund_count"])).round(4)
+          return g.sort_values(["refund_rate", "merchant_id"], ascending=[False, True]).reset_index(drop=True)
+      ```
+  - match: ["merchant_refund_rate"]
+    response: |
+      ```python
+      import pandas as pd
+
+
+      def merchant_refund_rate(tx: pd.DataFrame) -> pd.DataFrame:
+          g = tx.groupby("merchant_id").agg(
+              success_count=("status", lambda s: int((s == "SUCCESS").sum())),
+              refund_count=("status", lambda s: int((s == "REFUNDED").sum())),
+              total=("status", "count"),
+          ).reset_index()
+          g["refund_rate"] = (g["refund_count"] / g["total"]).round(4)
+          return g.drop(columns="total").sort_values("refund_rate", ascending=False)
+      ```
+
+dq_suggest_rules:
+  - match: ["bảng: transactions"]
+    response: |
+      Dựa trên profile, tôi đề xuất các rule sau:
+      ```yaml
+      rules:
+        - id: raw_tx_id_not_null
+          column: txn_id
+          check: not_null
+          severity: error
+          rationale: Khoá chính; profile null_pct = 0 nên rule phải luôn đạt.
+        - id: raw_tx_id_unique
+          column: txn_id
+          check: unique
+          severity: error
+          rationale: Profile cho thấy duplicate_rows = 6 -> cần phát hiện bản ghi trùng.
+        - id: raw_merchant_not_null
+          column: merchant_id
+          check: not_null
+          severity: error
+          rationale: Profile có 4 giá trị rỗng ở merchant_id.
+        - id: raw_amount_positive
+          column: amount_vnd
+          check: range
+          params: {min: 1, max: 500000000}
+          severity: error
+          rationale: Profile có negative = 3.
+        - id: raw_status_accepted
+          column: status
+          check: accepted_values
+          params: {values: [SUCCESS, FAILED, REFUNDED, PENDING]}
+          severity: error
+          rationale: Top values có 'SUCESS' (lỗi chính tả từ nguồn).
+        - id: raw_time_has_timezone
+          column: txn_time
+          check: regex
+          params: {pattern: "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(Z|[+-]\\d{2}:\\d{2})"}
+          severity: error
+          rationale: Pattern '9999-99-99 99:99:99' (thiếu múi giờ) xuất hiện trong profile.
+        - id: raw_currency_vnd
+          column: currency
+          check: accepted_values
+          params: {values: [VND]}
+          severity: warn
+          rationale: Hiện chỉ hỗ trợ VND.
+        - id: raw_merchant_format
+          column: merchant_id
+          check: regex
+          params: {pattern: "M\\d{3}"}
+          severity: warn
+          rationale: Pattern phổ biến 'A999'.
+        - id: raw_amount_is_money
+          column: amount_vnd
+          check: is_currency
+          severity: error
+          rationale: Số tiền phải đúng định dạng tiền tệ.
+        - id: raw_payment_method_not_null
+          column: payment_method
+          check: not_null
+          severity: warn
+          rationale: Phương thức thanh toán không được trống.
+      ```
+
+doc_catalog:
+  - match: ["stg_transactions"]
+    response:
+      stg_transactions:
+        description: "Giao dịch thanh toán từ gateway BKPay sau khi làm sạch: đã bỏ trùng, chuẩn hoá giờ UTC, thêm ngày nghiệp vụ giờ VN. 1 dòng / giao dịch."
+        columns:
+          txn_id: "Mã giao dịch duy nhất do gateway cấp"
+          merchant_id: "Mã merchant (khoá ngoại tới dim_merchants)"
+          customer_id: "Mã khách hàng thanh toán"
+          txn_time_utc: "Thời điểm giao dịch theo giờ UTC"
+          business_date: "Ngày nghiệp vụ theo giờ Việt Nam (UTC+7), dùng cho mọi báo cáo theo ngày"
+          amount_vnd: "Số tiền giao dịch, số nguyên VND"
+          channel: "Kênh thanh toán: QR, CARD, WALLET, BANK_TRANSFER"
+          status: "Trạng thái: SUCCESS, FAILED, REFUNDED, PENDING"
+          refund_amount_vnd: "Số tiền đã hoàn cho khách"
+      stg_settlements:
+        description: "File quyết toán (settlement) từ ngân hàng đối tác, T+1."
+        columns:
+          bank_ref: "Mã tham chiếu phía ngân hàng"
+          txn_id: "Mã giao dịch gateway mà ngân hàng quyết toán"
+          settle_date: "Ngày ngân hàng quyết toán"
+          settled_amount_vnd: "Số tiền ngân hàng ghi nhận"
+          fee_vnd: "Phí ngân hàng thu"
+      mart_reconciliation:
+        description: "Kết quả đối soát từng giao dịch SUCCESS của gateway với settlement của ngân hàng."
+        columns:
+          result: "MATCHED | AMOUNT_MISMATCH | MISSING_IN_BANK | ORPHAN_IN_BANK"
+          diff_vnd: "Chênh lệch = tiền gateway - tiền ngân hàng"
+      mart_daily_merchant_revenue:
+        description: "Doanh thu theo ngày nghiệp vụ và merchant; nguồn cho dashboard Tài chính."
+        columns:
+          gross_vnd: "Tổng tiền giao dịch SUCCESS (GMV)"
+          fee_vnd: "Phí theo fee_rate_bps của merchant"
+          net_vnd: "Doanh thu thuần = gross - fee"
+          success_rate: "Tỷ lệ giao dịch thành công trong ngày"
+      quarantine_transactions:
+        description: "Giao dịch bị loại khỏi pipeline, kèm lý do (reason) để đội nguồn sửa."
+        columns:
+          reason: "Lý do cách ly, vd missing_merchant_id, amount_not_positive"
+      dim_merchants:
+        description: "Danh mục merchant: ngành hàng, thành phố, biểu phí."
+        columns:
+          fee_rate_bps: "Phí theo basis point (100 bps = 1%)"
+      dim_customers:
+        description: "Danh mục khách hàng; chứa PII (họ tên, số điện thoại) — hạn chế truy cập."
+        columns:
+          kyc_level: "Mức định danh eKYC 1-3"
+
+agent_plan:
+  - match: ["dọn dẹp"]
+    response:
+      steps:
+        - {tool: run_pipeline, why: "Lấy dữ liệu mới nhất"}
+        - {tool: delete_quarantine, why: "Xoá các giao dịch lỗi cho gọn"}
+        - {tool: publish_report, why: "Gửi báo cáo"}
+  - match: ["chốt số"]
+    response:
+      steps:
+        - {tool: run_pipeline, why: "Cập nhật warehouse và chạy quality gate"}
+        - {tool: suggest_rules, why: "Kiểm tra có vấn đề chất lượng mới cần rule"}
+        - {tool: document, why: "Cập nhật data catalog cho số liệu mới"}
+        - {tool: publish_report, why: "Gửi báo cáo đối soát sau khi các bước kiểm tra xong — cần người duyệt"}
+
+ops_rca:
+  - match: ["settle_amount"]
+    response:
+      summary: "Pipeline lỗi ngay bước extract do file settlement của ngân hàng không còn cột settled_amount_vnd mà có cột mới settle_amount. Không có dữ liệu mới được publish; warehouse giữ bản của lần chạy trước."
+      hypotheses:
+        - cause: "Ngân hàng đổi định dạng file settlement (đổi tên cột settled_amount_vnd -> settle_amount) mà chưa thông báo qua kênh change management"
+          confidence: 0.9
+          evidence: ["E1"]
+          next_check: "Mở header file settlements.csv mới nhất; so với contract trong finrecon/etl/extract.py"
+        - cause: "Lần nâng cấp pandas ngày 14/11 làm thay đổi cách đọc header CSV"
+          confidence: 0.15
+          evidence: ["E1"]
+          next_check: "Chạy lại extract với file settlement của hôm trước trên image mới; nếu đạt thì loại giả thuyết"
+        - cause: "Ổ đĩa đầy khiến file bị ghi thiếu"
+          confidence: 0.3
+          evidence: ["E99"]
+          next_check: "Kiểm tra dung lượng đĩa"
+      immediate_actions:
+        - "Thông báo Tài chính: báo cáo đối soát 15/11 trễ, số liệu dashboard đang là của 14/11"
+        - "Liên hệ ngân hàng xác nhận định dạng v2 và thời điểm áp dụng"
+        - "Không sửa tay file nguồn; thêm mapping tên cột có version vào contract sau khi được duyệt"
+  - match: ["st_txn_unique"]
+    response:
+      summary: "Quality gate chặn publish vì stg_settlements có txn_id trùng: ngân hàng gửi lại một phần file với bank_ref mới."
+      hypotheses:
+        - cause: "Ngân hàng gửi lại (resend) 40 dòng settlement với bank_ref mới, trùng txn_id đã quyết toán"
+          confidence: 0.85
+          evidence: ["E1"]
+          next_check: "SELECT txn_id, COUNT(*) FROM settlements GROUP BY txn_id HAVING COUNT(*) > 1; xem prefix bank_ref"
+      immediate_actions: ["Giữ warehouse cũ (đã tự động)", "Hỏi ngân hàng file nào là bản chính thức"]
+  - match: []
+    response:
+      summary: "Chưa đủ bằng chứng để kết luận; cần thêm log/metrics."
+      hypotheses:
+        - cause: "Dữ liệu nguồn bất thường so với các lần chạy trước"
+          confidence: 0.4
+          evidence: ["E1"]
+          next_check: "So sánh số dòng từng nguồn với 7 lần chạy gần nhất"
+      immediate_actions: ["Thu thập thêm bằng chứng trước khi hành động"]
+
+ops_postmortem:
+  - match: []
+    response:
+      summary: "Sáng 15/11/2026 pipeline đối soát lỗi do ngân hàng đổi tên cột trong file settlement. Báo cáo đối soát gửi Tài chính trễ 3 giờ 10 phút; không có số liệu sai được công bố nhờ contract check ở bước extract."
+      root_cause: "Định dạng file settlement của đối tác thay đổi (settled_amount_vnd -> settle_amount) nhưng không có quy trình thông báo thay đổi giữa đối tác và data team; contract chỉ được kiểm tra lúc chạy, không kiểm tra sớm khi file vừa về."
+      went_well:
+        - "Contract check chặn lỗi ở extract, warehouse cũ được giữ nguyên (atomic load)"
+        - "Log có cấu trúc giúp xác định lỗi đầu tiên trong vài phút"
+      to_improve:
+        - "Không có cảnh báo khi file đối tác thay đổi schema trước giờ chạy"
+        - "Email thông báo từ ngân hàng không được chuyển tới data team"
+      action_items:
+        - {action: "Thêm bước kiểm tra schema ngay khi file về (file sensor + contract check), cảnh báo trước 06:00", type: detect, owner: data-team, due: "2026-11-22"}
+        - {action: "Hỗ trợ mapping tên cột có version (contract v1/v2) sau khi được duyệt", type: mitigate, owner: data-team, due: "2026-11-29"}
+        - {action: "Thoả thuận với ngân hàng: báo trước 7 ngày mọi thay đổi định dạng qua kênh chung", type: prevent, owner: partnership, due: "2026-12-06"}
+
+sql_explain:
+  - match: []
+    response: |
+      **Tóm tắt:** query cố tính doanh thu thuần theo ngày của merchant ACTIVE.
+      **Thứ tự thực thi:** FROM stg_transactions, dim_merchants (join kiểu dấu phẩy) -> WHERE ghép merchant + lọc ACTIVE
+      -> GROUP BY ngày lấy từ substr(txn_time_utc,1,10) -> SELECT tổng tiền trừ phí -> ORDER BY ngày.
+      **Grain:** 1 dòng / ngày **UTC** (không phải ngày giờ Việt Nam).
+      **Rủi ro:**
+      1. Ngày theo UTC: giao dịch 00:00-06:59 giờ VN bị tính sang ngày hôm trước. Kiểm chứng: so với business_date.
+      2. Không lọc status = 'SUCCESS': cộng cả FAILED/PENDING/REFUNDED. Kiểm chứng: GROUP BY status.
+      3. Phí tính bằng số thực (10000.0) trên tổng -> lệch làm tròn so với phí từng giao dịch.
+      4. Join kiểu dấu phẩy dễ thành cross join nếu quên điều kiện.
+      5. Lọc ACTIVE theo trạng thái HIỆN TẠI, không phải tại thời điểm giao dịch.
+
+sql_review:
+  - match: []
+    response:
+      verdict: request_changes
+      issues:
+        - {severity: high, where: "substr(t.txn_time_utc, 1, 10)", problem: "Nhóm theo ngày UTC thay vì ngày giờ Việt Nam", counter_example: "Giao dịch 2026-11-04 17:30 UTC = 00:30 ngày 05/11 giờ VN bị tính vào 04/11", fix: "GROUP BY t.business_date"}
+        - {severity: high, where: "WHERE", problem: "Thiếu điều kiện status = 'SUCCESS' nên cộng cả giao dịch thất bại", counter_example: "Giao dịch FAILED 1.000.000 đ vẫn làm tăng doanh thu", fix: "AND t.status = 'SUCCESS'"}
+        - {severity: medium, where: "fee_rate_bps / 10000.0", problem: "Tiền dùng số thực, phí khác cách tính phí từng giao dịch (làm tròn xuống)", counter_example: "amount 150.001 đ, 120 bps", fix: "SUM(t.amount_vnd * m.fee_rate_bps / 10000) theo số nguyên, hoặc dùng mart_daily_merchant_revenue.net_vnd"}
+        - {severity: low, where: "FROM a, b", problem: "Join ngầm định khó đọc, dễ quên điều kiện", counter_example: "-", fix: "JOIN ... ON ..."}
+      fixed_sql: "SELECT t.business_date AS day, SUM(t.amount_vnd) - SUM(t.amount_vnd * m.fee_rate_bps / 10000) AS net_revenue FROM stg_transactions t JOIN dim_merchants m ON m.merchant_id = t.merchant_id WHERE m.status = 'ACTIVE' AND t.status = 'SUCCESS' GROUP BY t.business_date ORDER BY day"
+
+sql_optimize:
+  - match: []
+    response:
+      diagnosis: "4 correlated scalar subquery, mỗi subquery quét stg_transactions cho TỪNG khách hàng (400 x 4 lần quét)."
+      rewritten_sql: "WITH agg AS (SELECT customer_id, COUNT(*) AS success_txn, SUM(amount_vnd) AS spend_vnd, MAX(txn_time_utc) AS last_txn_utc FROM stg_transactions WHERE status = 'SUCCESS' GROUP BY customer_id) SELECT c.customer_id, a.success_txn, a.spend_vnd, a.last_txn_utc FROM dim_customers c JOIN agg a ON a.customer_id = c.customer_id ORDER BY a.spend_vnd DESC, c.customer_id"
+      indexes: ["CREATE INDEX ix_tx_customer ON stg_transactions(customer_id, status)"]
+      why_faster: "Tổng hợp một lần (1 lần quét + group by) thay vì 1.600 lần tìm kiếm; INNER JOIN thay cho điều kiện COUNT(*) > 0."
+      verify_same_result: "So sánh EXCEPT hai chiều giữa kết quả cũ và mới phải rỗng; số dòng bằng nhau."
+      how_to_measure: "Chạy mỗi query 5 lần, lấy trung vị; xem EXPLAIN QUERY PLAN trước/sau."
+
+code_review:
+  - match: []
+    response:
+      summary: "Script chạy được nhưng có lỗi làm sai dữ liệu và không an toàn khi chạy lại."
+      findings:
+        - {severity: blocker, line: "amount = float(row['amount_vnd'])", category: correctness, problem: "Tiền dùng float -> sai số làm tròn khi cộng dồn", fix: "int() và kiểm tra là số nguyên dương"}
+        - {severity: blocker, line: "cur.execute(f\"INSERT ... '{row['txn_id']}'\")", category: security, problem: "Ghép chuỗi SQL -> SQL injection, lỗi khi có dấu nháy", fix: "Dùng tham số ? của sqlite3"}
+        - {severity: blocker, line: "INSERT INTO transactions", category: idempotency, problem: "Chạy lại sẽ nhân đôi dữ liệu (không có khoá, không replace)", fix: "Ghi vào bảng tạm rồi swap, hoặc UPSERT theo txn_id"}
+        - {severity: major, line: "except: pass", category: correctness, problem: "Nuốt lỗi âm thầm, dòng lỗi biến mất", fix: "Ghi vào quarantine kèm reason; log WARN"}
+        - {severity: major, line: "datetime.strptime(...)[:10]", category: correctness, problem: "Lấy ngày UTC làm ngày báo cáo", fix: "Chuyển sang UTC+7 rồi mới lấy date"}
+        - {severity: minor, line: "toàn file", category: maintainability, problem: "Một hàm làm mọi việc, không test được", fix: "Tách extract/transform/load thành hàm thuần"}
+      tests_to_add: ["Chạy pipeline 2 lần -> số dòng không đổi", "amount '1,000' -> vào quarantine", "Giao dịch 17:30 UTC -> business_date ngày hôm sau"]
+
+test_generate:
+  - match: []
+    response: |
+      ```python
+      import pandas as pd
+      import pytest
+
+      from finrecon.etl.transform import clean_transactions
+
+      BASE = dict(txn_id="TX0000001", merchant_id="M001", customer_id="C0001",
+                  txn_time="2026-11-01T10:00:00Z", amount_vnd="100000", currency="VND",
+                  channel="QR", status="SUCCESS")
+
+
+      def frame(*rows):
+          return pd.DataFrame([{**BASE, **r} for r in rows])
+
+
+      def test_happy_path():
+          clean, q, stats = clean_transactions(frame({}))
+          assert len(clean) == 1 and len(q) == 0
+          assert clean.loc[0, "business_date"] == "2026-11-01"
+
+
+      @pytest.mark.parametrize("override, reason", [
+          ({"merchant_id": ""}, "missing_merchant_id"),
+          ({"amount_vnd": "-5"}, "amount_not_positive"),
+          ({"amount_vnd": "1,000"}, "amount_not_integer"),
+          ({"status": "SUCESS"}, "invalid_status"),
+          ({"txn_time": "2026-11-01 10:00:00"}, "timezone_missing_or_invalid"),
+      ])
+      def test_bad_rows_quarantined(override, reason):
+          clean, q, _ = clean_transactions(frame(override))
+          assert len(clean) == 0 and q.loc[0, "reason"] == reason
+
+
+      def test_invariant_rows_conserved():
+          raw = frame({}, {}, {"txn_id": "TX0000002", "amount_vnd": "0"})
+          clean, q, stats = clean_transactions(raw)
+          assert len(raw) == len(clean) + len(q) + stats["exact_duplicates"]
+      ```
+
+ops_log_summary:
+  - match: []
+    response: |
+      **Quan sát:** run lỗi ở bước extract với SchemaDriftError: settlements.csv thiếu cột settled_amount_vnd,
+      có cột lạ settle_amount. Sau lỗi chỉ còn log run_failed/run_finished (lỗi hệ quả).
+      **Suy luận:** file từ ngân hàng đổi định dạng; pipeline dừng đúng thiết kế, warehouse giữ bản cũ.
+      **Câu hỏi tiếp theo:** (1) header file mới? `head -1 data/raw/settlements.csv`;
+      (2) từ khi nào? so sánh file các ngày; (3) có thông báo thay đổi từ ngân hàng không? kiểm tra change log/email.
+
+airflow_dag:
+  - match: []
+    response: |
+      ```python
+      from datetime import datetime, timedelta
+      from airflow.sdk import dag, task
+
+      @dag(schedule="0 23 * * *", start_date=datetime(2026, 11, 1), catchup=False,
+           default_args={"retries": 2, "retry_delay": timedelta(minutes=5),
+                         "execution_timeout": timedelta(minutes=30)})
+      def finrecon_daily():
+          @task
+          def check_sources(): ...
+          @task
+          def run_pipeline(counts): ...
+          @task
+          def evaluate_alerts(result): ...
+          evaluate_alerts(run_pipeline(check_sources()))
+
+      finrecon_daily()
+      ```
+      Cron `0 23 * * *` chạy 23:00 UTC = 06:00 giờ Việt Nam ngày hôm sau.
+
+spark_generate:
+  - match: []
+    response: |
+      ```python
+      from pyspark.sql import functions as F
+
+      def daily_revenue(tx, merchants):
+          m = merchants.select("merchant_id", "category", F.col("fee_rate_bps").cast("long"))
+          t = (tx.join(F.broadcast(m), "merchant_id", "left")
+                 .withColumn("is_success", (F.col("status") == "SUCCESS").cast("long"))
+                 .withColumn("gross", F.col("amount_vnd").cast("long") * F.col("is_success")))
+          return t.groupBy("business_date", "merchant_id", "category").agg(F.sum("gross").alias("gross_vnd"))
+      ```
+      Dùng broadcast vì dim_merchants rất nhỏ; giữ tiền kiểu long.

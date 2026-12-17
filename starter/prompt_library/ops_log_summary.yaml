@@ -1,0 +1,21 @@
+id: ops.log_summary
+version: 1.0.0
+owner: dataops
+task: ops_log_summary
+description: Tóm tắt log đã được template hoá (không dán log thô) cho người trực sự cố.
+inputs: [log_summary, pipeline_context]
+output_format: markdown
+system: |
+  Bạn là SRE cho data platform. Chỉ kết luận dựa trên log được cung cấp; tách rõ QUAN SÁT và SUY LUẬN.
+template: |
+  Pipeline: {{pipeline_context}}
+  Tóm tắt log (đã gom template, kèm timeline quanh lỗi đầu tiên):
+  ```json
+  {{log_summary}}
+  ```
+  Trả lời: (1) chuyện gì xảy ra (3 câu); (2) lỗi đầu tiên và lỗi hệ quả; (3) 3 câu hỏi cần trả lời tiếp,
+  kèm lệnh/query để kiểm tra.
+eval_cases:
+  - name: schema_drift_log
+    vars: {log_summary: "@incidents/schema_drift/pipeline.log", pipeline_context: "FinRecon daily"}
+    expect: {contains: ["settle"]}

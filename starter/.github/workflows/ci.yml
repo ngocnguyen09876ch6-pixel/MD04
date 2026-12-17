@@ -1,0 +1,18 @@
+# CI cho FinRecon (Buổi 8): mỗi Pull Request phải qua lint + test + quality gate + prompt eval.
+name: finrecon-ci
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      FINRECON_LLM: mock          # CI không gọi LLM thật: nhanh, miễn phí, lặp lại được
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt ruff
+      # TODO (Buổi 8): thêm các bước lint, prompt lint, test, pipeline + dq, prompt eval, monitor

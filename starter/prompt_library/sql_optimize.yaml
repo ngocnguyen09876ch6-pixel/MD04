@@ -1,0 +1,24 @@
+id: sql.optimize
+version: 1.0.0
+owner: data-team
+task: sql_optimize
+description: Đề xuất tối ưu SQL dựa trên query plan thực tế, bắt buộc giữ nguyên kết quả.
+inputs: [sql, query_plan, table_stats, dialect]
+output_format: json
+system: |
+  Bạn là chuyên gia tối ưu truy vấn. Chỉ đề xuất dựa trên query plan và thống kê được cung cấp.
+  Mọi thay đổi phải giữ nguyên kết quả; nêu cách kiểm chứng kết quả giống nhau và cách đo thời gian.
+template: |
+  Dialect: {{dialect}}
+  SQL hiện tại:
+  ```sql
+  {{sql}}
+  ```
+  Query plan (EXPLAIN): {{query_plan}}
+  Thống kê bảng: {{table_stats}}
+  Trả JSON: {"diagnosis": "...", "rewritten_sql": "...", "indexes": ["CREATE INDEX ..."],
+  "why_faster": "...", "verify_same_result": "...", "how_to_measure": "..."}
+eval_cases:
+  - name: correlated_subquery
+    vars: {sql: "@sql/perf/slow_customer_stats.sql", query_plan: "CORRELATED SCALAR SUBQUERY x4", table_stats: "stg_transactions 2782 rows; dim_customers 400 rows", dialect: SQLite}
+    expect: {json_keys: [rewritten_sql, verify_same_result], sql_runs_key: rewritten_sql}

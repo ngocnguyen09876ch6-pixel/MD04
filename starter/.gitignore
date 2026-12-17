@@ -1,0 +1,8 @@
+__pycache__/
+.env
+data/warehouse/
+data/drills/
+output/
+logs/
+incidents/
+*.building

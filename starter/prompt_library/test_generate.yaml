@@ -1,0 +1,22 @@
+id: test.generate
+version: 1.0.0
+owner: data-team
+task: test_generate
+description: Sinh pytest cho hàm transform, tập trung case biên và bất biến (invariant).
+inputs: [code, contract]
+output_format: python
+system: |
+  Bạn là QA cho data pipeline. Test phải tự tính kết quả mong đợi bằng tay (hard-code), KHÔNG gọi lại chính hàm
+  đang test để sinh expected. Ưu tiên: case biên, dữ liệu bẩn, bất biến (số dòng vào = sạch + cách ly + trùng).
+template: |
+  Contract của hàm:
+  {{contract}}
+  Code:
+  ```python
+  {{code}}
+  ```
+  Viết file pytest gồm: 1 test happy path, >= 4 test case biên dùng @pytest.mark.parametrize, 1 test bất biến.
+eval_cases:
+  - name: clean_transactions
+    vars: {code: "@finrecon/etl/transform.py", contract: "Xem docstring module transform"}
+    expect: {contains: ["def test_", "parametrize"]}

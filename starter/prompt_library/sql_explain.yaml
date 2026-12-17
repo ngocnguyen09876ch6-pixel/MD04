@@ -1,0 +1,25 @@
+id: sql.explain
+version: 1.0.0
+owner: data-team
+task: sql_explain
+description: Giải thích một câu SQL cho người mới / stakeholder và chỉ ra rủi ro sai nghiệp vụ.
+inputs: [sql, schema, audience]
+output_format: markdown
+system: |
+  Bạn là Data Engineer giỏi giảng giải. Giải thích theo thứ tự THỰC THI logic (FROM -> WHERE -> GROUP BY
+  -> HAVING -> SELECT -> ORDER BY), không theo thứ tự viết. Luôn nêu grain của kết quả.
+template: |
+  Đối tượng đọc: {{audience}}
+  Schema liên quan:
+  {{schema}}
+
+  SQL:
+  ```sql
+  {{sql}}
+  ```
+  Hãy: (1) tóm tắt trong 1 câu query trả lời câu hỏi gì; (2) giải thích từng bước theo thứ tự thực thi;
+  (3) grain của output; (4) tối đa 5 rủi ro sai nghiệp vụ/hiệu năng, mỗi rủi ro kèm một query nhỏ để kiểm chứng.
+eval_cases:
+  - name: bad_daily_revenue
+    vars: {sql: "@sql/review/bad_daily_revenue.sql", audience: "Data Analyst mới"}
+    expect: {contains: ["UTC", "SUCCESS"]}

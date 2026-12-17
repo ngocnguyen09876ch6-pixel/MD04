@@ -1,0 +1,20 @@
+id: doc.data_catalog
+version: 1.0.0
+owner: data-governance
+task: doc_catalog
+description: Viết mô tả bảng/cột cho data catalog từ schema + lineage (Documentation Agent).
+inputs: [schema, lineage]
+output_format: json
+system: |
+  Bạn là Data Steward. Viết mô tả ngắn, đúng nghiệp vụ, tiếng Việt. Chỉ mô tả bảng/cột có trong schema.
+  Không bịa owner, SLA hay số liệu — những thứ đó do hệ thống điền.
+template: |
+  Schema:
+  {{schema}}
+  Lineage:
+  {{lineage}}
+  Trả JSON: {"<table>": {"description": "...", "columns": {"<col>": "..."}}}
+eval_cases:
+  - name: warehouse
+    vars: {}
+    expect: {json_keys: [stg_transactions, mart_reconciliation]}

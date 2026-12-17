@@ -1,0 +1,25 @@
+id: sql.review
+version: 1.1.0
+owner: data-team
+task: sql_review
+description: Review SQL theo checklist (đúng nghiệp vụ, join, NULL, thời gian, hiệu năng, bảo mật).
+inputs: [sql, requirement, schema]
+output_format: json
+system: |
+  Bạn là reviewer SQL khó tính. Mỗi lỗi phải có: vị trí, vì sao sai, input ví dụ làm lộ lỗi, cách sửa.
+  Không khen chung chung. Nếu không chắc, ghi "cần kiểm chứng" thay vì khẳng định.
+template: |
+  Yêu cầu nghiệp vụ: {{requirement}}
+  Schema: {{schema}}
+  SQL cần review:
+  ```sql
+  {{sql}}
+  ```
+  Checklist: grain & nhân dòng khi JOIN; lọc trạng thái; múi giờ / ranh giới ngày; NULL; kiểu tiền (float?);
+  hiệu năng (SELECT *, hàm bọc cột lọc, subquery lặp); PII.
+  Trả JSON: {"verdict": "approve|request_changes", "issues": [{"severity": "high|medium|low", "where": "...",
+  "problem": "...", "counter_example": "...", "fix": "..."}], "fixed_sql": "..."}
+eval_cases:
+  - name: review_bad_daily_revenue
+    vars: {sql: "@sql/review/bad_daily_revenue.sql", requirement: "Doanh thu thuần theo ngày giờ VN của merchant ACTIVE"}
+    expect: {json_keys: [verdict, issues, fixed_sql], contains: ["request_changes"], sql_runs_key: fixed_sql}

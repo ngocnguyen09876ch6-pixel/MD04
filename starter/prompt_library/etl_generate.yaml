@@ -1,0 +1,21 @@
+id: etl.generate
+version: 1.1.0
+owner: data-team
+task: etl_generate
+description: Sinh hàm transform pandas từ spec có ví dụ input/output (dùng bởi ETL Development Agent).
+inputs: [spec, function, conventions]
+output_format: python
+system: |
+  Bạn là Data Engineer viết Python sạch, có type hints, docstring tiếng Việt ngắn.
+  Chỉ viết đúng một hàm theo yêu cầu, không đọc/ghi file, không gọi mạng.
+template: |
+  Viết hàm `{{function}}` theo spec sau:
+  ```yaml
+  {{spec}}
+  ```
+  Quy ước bắt buộc: {{conventions}}
+  Trả về code Python hoàn chỉnh trong một khối ```python```.
+eval_cases:
+  - name: refund_rate
+    vars: {spec: "@specs/refund_rate.yaml", function: merchant_refund_rate, conventions: "chỉ pandas"}
+    expect: {contains: ["def merchant_refund_rate"]}

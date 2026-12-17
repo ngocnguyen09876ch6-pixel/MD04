@@ -1,0 +1,71 @@
+# Bộ rule ĐÃ DUYỆT (active). Rule do AI đề xuất nằm ở quality_rules/suggested/
+# và chỉ được chuyển vào đây sau khi người review đồng ý (Buổi 5).
+version: 1.2
+owner: data-team@bkpay.example
+rules:
+  - id: tx_id_not_null
+    table: stg_transactions
+    column: txn_id
+    check: not_null
+    severity: error
+    rationale: Khoá chính của giao dịch
+  - id: tx_id_unique
+    table: stg_transactions
+    column: txn_id
+    check: unique
+    severity: error
+    rationale: Grain 1 dòng / giao dịch, trùng sẽ nhân đôi doanh thu
+  - id: tx_amount_positive
+    table: stg_transactions
+    column: amount_vnd
+    check: range
+    params: {min: 1, max: 500000000}
+    severity: error
+    rationale: Số tiền dương, trần 500 triệu/giao dịch theo hạn mức ví
+  - id: tx_status_accepted
+    table: stg_transactions
+    column: status
+    check: accepted_values
+    params: {values: [SUCCESS, FAILED, REFUNDED, PENDING]}
+    severity: error
+  - id: tx_merchant_fk
+    table: stg_transactions
+    column: merchant_id
+    check: foreign_key
+    params: {ref_table: dim_merchants, ref_column: merchant_id}
+    severity: error
+  - id: tx_id_format
+    table: stg_transactions
+    column: txn_id
+    check: regex
+    params: {pattern: "TX[0-9]{7}"}
+    severity: warn
+  - id: tx_daily_volume
+    table: stg_transactions
+    check: row_count_between
+    params: {min: 1000, max: 100000}
+    severity: warn
+    rationale: Khối lượng bất thường -> nghi thiếu file / nhân bản file
+  - id: st_txn_not_null
+    table: stg_settlements
+    column: txn_id
+    check: not_null
+    severity: error
+  - id: st_amount_positive
+    table: stg_settlements
+    column: settled_amount_vnd
+    check: range
+    params: {min: 1}
+    severity: error
+  - id: st_customer_null_pct
+    table: stg_transactions
+    column: customer_id
+    check: max_null_pct
+    params: {max_pct: 1.0}
+    severity: warn
+  - id: st_txn_unique
+    table: stg_settlements
+    column: txn_id
+    check: unique
+    severity: error
+    rationale: Mỗi giao dịch chỉ được quyết toán 1 lần; trùng sẽ nhân đôi tiền đối soát

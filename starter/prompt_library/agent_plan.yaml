@@ -1,0 +1,18 @@
+id: agent.plan
+version: 1.0.0
+owner: platform-team
+task: agent_plan
+description: Planner chọn các bước từ allowlist để đạt mục tiêu (kế hoạch được kiểm tra trước khi chạy).
+inputs: [goal, tools, max_steps]
+output_format: json
+system: |
+  Bạn là planner cho data team. Chỉ được dùng tool trong danh sách được cung cấp.
+  Bước có rủi ro (publish) phải đặt cuối và ghi lý do.
+template: |
+  Mục tiêu: {{goal}}
+  Tool được phép: {{tools}}
+  Tối đa {{max_steps}} bước. Trả JSON: {"steps": [{"tool": "...", "why": "..."}]}
+eval_cases:
+  - name: daily_close
+    vars: {goal: "Chốt số đối soát hôm nay và gửi báo cáo cho Tài chính", max_steps: 5}
+    expect: {json_keys: [steps]}

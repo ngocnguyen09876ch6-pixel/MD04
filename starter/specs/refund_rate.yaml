@@ -1,0 +1,35 @@
+# Spec cho ETL Development Agent (Buổi 3). NGƯỜI viết spec + ví dụ -> ví dụ là oracle để test code AI sinh.
+name: merchant_refund_rate
+function: merchant_refund_rate
+description: >
+  Tính tỷ lệ hoàn tiền theo merchant: refund_rate = số giao dịch REFUNDED /
+  (số giao dịch SUCCESS + REFUNDED). Merchant không có giao dịch SUCCESS/REFUNDED thì bỏ qua.
+  Làm tròn 4 chữ số. Sắp xếp theo refund_rate giảm dần, rồi merchant_id tăng dần.
+inputs:
+  tx: "DataFrame cột txn_id, merchant_id, status, amount_vnd"
+output_columns: [merchant_id, success_count, refund_count, refund_rate]
+examples:
+  - name: co_ban
+    input:
+      tx:
+        txn_id: [T1, T2, T3, T4, T5]
+        merchant_id: [M001, M001, M001, M002, M002]
+        status: [SUCCESS, REFUNDED, FAILED, SUCCESS, SUCCESS]
+        amount_vnd: [100, 100, 100, 50, 50]
+    expected:
+      merchant_id: [M001, M002]
+      success_count: [1, 2]
+      refund_count: [1, 0]
+      refund_rate: [0.5, 0.0]
+  - name: bo_qua_merchant_chi_co_failed
+    input:
+      tx:
+        txn_id: [T1, T2]
+        merchant_id: [M003, M004]
+        status: [FAILED, REFUNDED]
+        amount_vnd: [10, 10]
+    expected:
+      merchant_id: [M004]
+      success_count: [0]
+      refund_count: [1]
+      refund_rate: [1.0]

@@ -1,0 +1,21 @@
+merchant_id,merchant_name,category,city,fee_rate_bps,status,onboard_date
+M001,Cửa hàng F&B 01,F&B,TP.HCM,100,ACTIVE,2025-01-18
+M002,Cửa hàng Retail 02,Retail,Đà Nẵng,120,ACTIVE,2025-02-04
+M003,Cửa hàng Travel 03,Travel,Hải Phòng,150,ACTIVE,2025-02-21
+M004,Cửa hàng Education 04,Education,Cần Thơ,180,ACTIVE,2025-03-10
+M005,Cửa hàng Utilities 05,Utilities,Hà Nội,80,ACTIVE,2025-03-27
+M006,Cửa hàng Gaming 06,Gaming,TP.HCM,100,ACTIVE,2025-04-13
+M007,Cửa hàng F&B 07,F&B,Đà Nẵng,120,SUSPENDED,2025-04-30
+M008,Cửa hàng Retail 08,Retail,Hải Phòng,150,ACTIVE,2025-05-17
+M009,Cửa hàng Travel 09,Travel,Cần Thơ,180,ACTIVE,2025-06-03
+M010,Cửa hàng Education 10,Education,Hà Nội,80,ACTIVE,2025-06-20
+M011,Cửa hàng Utilities 11,Utilities,TP.HCM,100,ACTIVE,2025-07-07
+M012,Cửa hàng Gaming 12,Gaming,Đà Nẵng,120,ACTIVE,2025-07-24
+M013,Cửa hàng F&B 13,F&B,Hải Phòng,150,ACTIVE,2025-08-10
+M014,Cửa hàng Retail 14,Retail,Cần Thơ,180,ACTIVE,2025-08-27
+M015,Cửa hàng Travel 15,Travel,Hà Nội,80,ACTIVE,2025-09-13
+M016,Cửa hàng Education 16,Education,TP.HCM,100,ACTIVE,2025-09-30
+M017,Cửa hàng Utilities 17,Utilities,Đà Nẵng,120,ACTIVE,2025-10-17
+M018,Cửa hàng Gaming 18,Gaming,Hải Phòng,150,ACTIVE,2025-11-03
+M019,Cửa hàng F&B 19,F&B,Cần Thơ,180,SUSPENDED,2025-11-20
+M020,Cửa hàng Retail 20,Retail,Hà Nội,80,ACTIVE,2025-12-07

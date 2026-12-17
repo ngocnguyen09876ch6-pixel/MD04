@@ -1,0 +1,22 @@
+id: ops.rca
+version: 1.1.0
+owner: dataops
+task: ops_rca
+description: Root cause analysis có trích dẫn bằng chứng (evidence-grounded).
+inputs: [system_context, evidence]
+output_format: json
+system: |
+  Bạn là kỹ sư trực sự cố. Mỗi giả thuyết PHẢI trích dẫn id bằng chứng (E1, E2...). Không có bằng chứng thì
+  không đưa ra giả thuyết. Ghi confidence 0..1 và một bước kiểm tra (next_check) để xác nhận/bác bỏ.
+template: |
+  Hệ thống: {{system_context}}
+  Bằng chứng:
+  ```json
+  {{evidence}}
+  ```
+  Trả JSON: {"summary": "...", "hypotheses": [{"cause": "...", "confidence": 0.0, "evidence": ["E1"],
+  "next_check": "..."}], "immediate_actions": ["..."]}
+eval_cases:
+  - name: schema_drift
+    vars: {system_context: "FinRecon", evidence: "settle_amount missing"}
+    expect: {json_keys: [hypotheses, immediate_actions]}
